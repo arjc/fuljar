@@ -1,12 +1,21 @@
-# PROJECT OPERATING SYSTEM 2026
-=============================
-The following Operating system project contains a 32bit x86 kernel
-Current build features: 
-- read keys from the keyboard
-- write text to the screen
-[It is not a full desktop operating system (yet)]
+FULJAR KERNEL
+=============
+
+The FULJAR "First Use lightweight jobs kernel by Arjun M Liji" kernel is a 32-bit x86 kernel and it is the core of any FULJAR operating system. It (doesn't) manage hardware, system resources, and provides the fundamental services for all other software.
 
 =============================
+
+
+Current features: 
+- read keys from the keyboard
+- write text to the screen
+- BESH termnal with `clr`, `exit`, and `reboot` built-in commands
+[not a full desktop operating system (yet)]
+
+=============================
+
+
+# OFFICIAL DOUMENTATION ON HOW I DID IT
 
 ## PREFACE
 
@@ -14,7 +23,30 @@ This documentation is suitable and could be easily understood by developers who 
 
 I have essentially created a boilerplate / a way to create an operating system from scratch using the c programing language and some assembly code. Follow the steps and write create issues on this repo if you face any trouble during any steps, I will be more than happy to assist you.
 
-## =FORWARD=
+# INDEX
+
+- [Multiboot configuration header](#multiboot-configuration-header)
+- [Kernel stack](#kernel-stack)
+- [Entry point to kernel](#entry-point-to-kernel)
+- [Initialize stack and call main](#init-stack-that-we-created-and-call-main)
+- [Infinite loop using halt](#infinite-loop-using-halt)
+- [How the kernel source is organized](#how-the-kernel-source-is-organized)
+- [How the kernel displays text](#how-the-kernel-displays-text)
+- [How keyboard input works](#how-keyboard-input-works)
+- [`kernel/linker.ld`: arrange code in memory](#kernellinkerld-arrange-code-in-memory)
+- [GRUB Config](#grub-config-isobootgrubgrubcfg)
+- [Compile bootloader assembly](#compile-bootloader-assembly)
+- [Build and link the kernel](#build-and-link-the-kernel)
+- [Set up the ISO directory and copy the ELF](#set-up-the-iso-directory-and-copy-the-elf)
+- [Create the bootable ISO](#create-the-bootable-iso)
+- [Test the ISO](#test-the-iso)
+- [Use the Makefile](#use-the-makefile)
+- [What happens when it boots](#what-happens-when-it-boots)
+- [Files written for this project](#files-written-for-this-project)
+- [Documentation and learning links](#documentation-and-learning-links)
+- [What the terminal can and cannot do today](#what-the-terminal-can-and-cannot-do-today)
+- [What a more complete operating system usually contains](#what-a-more-complete-operating-system-usually-contains)
+- [Where to add things next](#where-to-add-things-next)
 
 # CHAPTER 1
 
@@ -38,22 +70,32 @@ sudo apt install build-essential gcc-multilib grub-pc-bin grub-common xorriso mt
 **CREATE THE OS FILE SYSEM**
 
 ```sh
-mkdir -p ArjunOS/boot ArjunOS/kernel ArjunOS/iso/boot/grub
-cd ArjunOS
-touch boot/boot.s kernel/kernel.c kernel/linker.ld iso/boot/grub/grub.cfg Makefile
+mkdir -p FULJAR/boot FULJAR/kernel FULJAR/drivers \
+  FULJAR/terminal FULJAR/iso/boot/grub
+cd FULJAR
+touch boot/boot.s kernel/kernel.c kernel/linker.ld \
+  drivers/io.h drivers/keyboard.c drivers/keyboard.h \
+  terminal/besh.c terminal/besh.h terminal/terminal.c terminal/terminal.h \
+  iso/boot/grub/grub.cfg Makefile
 ```
 #### TREE
 
 ```text
-ArjunOS/
+FULJAR/
 ├── boot/
 │   └── boot.s                 # first startup assembly
 ├── kernel/
-│   ├── kernel.c               # kernel
+│   ├── kernel.c               # kernel entry point
 │   └── linker.ld              # instructions for arranging the kernel
-│
-├── drivers/                   # [TBI] hardware support, driver code
-├── terminal/                  # [TBI] terminal and commands
+├── drivers/
+│   ├── io.h                   # x86 port input/output helpers
+│   ├── keyboard.c             # keyboard scan-code handling
+│   └── keyboard.h
+├── terminal/
+│   ├── besh.c                 # BESH shell and built-in commands
+│   ├── besh.h
+│   ├── terminal.c             # VGA text output
+│   └── terminal.h
 ├── iso/
 │   └── boot/
 │       └── grub/
@@ -62,7 +104,9 @@ ArjunOS/
 └── README.md                  # this guide
 ```
 
-The directories `drivers` and `terminal`'s basic functionality is managed in `kernel/kernel.c`. They are empty for the future.
+Each module has a header declaring the functions other modules can use.
+`kernel/kernel.c` starts the shell; the keyboard driver, terminal display, and
+command handling are implemented separately.
 
 # CHAPTER 2
 
@@ -168,29 +212,20 @@ Without this, CPU shall execute unintended instructions...
 
 ### ------------------[4]------------------
 
-##### `kernel/kernel.c`: the main kernel code
+##### How the kernel source is organized
 
-- The `typedef` lines give short names to unsigned 8-bit and 16-bit numbers.
-  The kernel defines them itself because it is not using the normal C runtime.
-- The `#define` lines name hardware locations and display settings:
-  `VGA_MEMORY` points to the text screen, and the width, height, and color
-  constants describe how the screen is used.
-- `cursor_row`, `cursor_col`, `shift_pressed`, and `caps_lock` are shared
-  state. They remember the text position and keyboard modifier keys.
-- `normal_keys` and `shifted_keys` are lookup tables. A scan code is used as
-  an array index to find the character for a key.
-- `inb()` uses a small inline assembly instruction to read a byte from a
-  hardware port. It is used by the keyboard code to read the keyboard
-  controller.
-- `clear_screen()`, `scroll_screen()`, `terminal_putc()`, and `print()` form a
-  tiny text-output system. They fill VGA screen memory, move text when the
-  screen is full, handle a few control characters, and print strings.
-- `keyboard_getchar()` waits for keyboard data, reads a scan code, ignores
-  unsupported or key-release codes, tracks Shift/Caps Lock, and returns a
-  character for supported keys.
-- `kernel_main()` is the C entry point called by `_start`. It clears the
-  screen, prints the welcome text, and then loops forever reading and echoing
-  characters.
+- `kernel/kernel.c` provides `kernel_main()`, the entry point called by
+  `_start`. It starts the shell.
+- `drivers/keyboard.c` polls the keyboard controller and translates supported
+  scan codes into characters. Its public function is declared in
+  `drivers/keyboard.h`.
+- `drivers/io.h` contains the low-level x86 port input/output helpers shared by
+  device code.
+- `terminal/terminal.c` writes text to VGA memory, handles cursor movement and
+  scrolling, and exposes its output functions through `terminal/terminal.h`.
+- `terminal/besh.c` implements BESH (Bourne Essential Shell), its command
+  table, and the built-in `clr`, `exit`, and `reboot` commands.
+  `terminal/besh.h` declares its entry point.
 
 
 ##### How the kernel displays text
@@ -199,15 +234,15 @@ The kernel uses the computer's VGA text area, a special region of memory at
 address `0xB8000`. Writing a value there changes a character on the screen.
 Each screen cell stores both a character and its color.
 
-In `kernel/kernel.c`:
+In `terminal/terminal.c`:
 
 - `VGA_WIDTH` and `VGA_HEIGHT` describe an 80-column by 25-row text screen.
 - `WHITE_ON_BLACK` selects the character color.
 - `cursor_row` and `cursor_col` remember where the next character should go.
-- `clear_screen()` fills the screen with spaces and resets the cursor.
+- `terminal_clear_screen()` fills the screen with spaces and resets the cursor.
 - `terminal_putc()` displays one character. It also handles newline,
   backspace, tab, and scrolling.
-- `print()` repeatedly calls `terminal_putc()` to display a string.
+- `terminal_print()` repeatedly calls `terminal_putc()` to display a string.
 - `scroll_screen()` moves existing rows up when the cursor reaches the bottom.
 
 This is a simple text display, not a window system or graphics desktop.
@@ -221,11 +256,11 @@ input/output ports:
 - Port `0x64` reports whether a scan code is ready.
 - Port `0x60` supplies the scan code.
 
-`keyboard_getchar()` repeatedly checks the status port until a key is ready.
-This repeated checking is called **polling**. The function ignores key-release
-codes and the extended-key prefixes it does not support, then uses
-`normal_keys` or `shifted_keys` to turn a supported key into a character.
-`shift_pressed` and `caps_lock` track the state of those keys.
+`keyboard_getchar()` in `drivers/keyboard.c` repeatedly checks the status port
+until a key is ready. This repeated checking is called **polling**. The
+function ignores key-release codes and unsupported extended-key prefixes,
+then uses its normal and shifted lookup tables to turn a supported key into a
+character. Port access is provided by `drivers/io.h`.
 
 This implementation is deliberately small. It does not use keyboard
 interrupts, and some keys (including many special or extended keys) are not
@@ -254,68 +289,69 @@ in this short script.
 
 - `set timeout=0` skips waiting at a boot menu.
 - `set default=0` selects the first menu entry by default.
-- `menuentry "ArjunOS"` defines that entry's name.
+- `menuentry "FULJAR"` defines that entry's name.
 - `multiboot /boot/kernel.elf` asks GRUB to load that file as a Multiboot
   kernel.
 - `boot` tells GRUB to start the kernel it just loaded.
 
 # CHAPTER 4
 
-### ------------------[7]------------------
+### ------------------[#7]------------------
 
-#### FINAL COMPILE EXECUTE C AND `make` CONFIG
-
+<a id="compile-bootloader-assembly"></a>
 ##### COMPILE Bootloader assembly
 ```sh
 gcc -m32 -ffreestanding -c boot/boot.s -o boot.o
 ```
 (compiled file: boot.o)
-##### COMPILE Kernel
-```sh 
-gcc -m32 -ffreestanding -fno-pie -fno-stack-protector -O2 -Wall -Wextra -c kernel/kernel.c -o kernel.o
-```
-(compiled file: kernel.o)
-##### LINK `boot.o` and `kernel.o`
-```sh
-ld -m elf_i386 -T kernel/linker.ld -o kernel.elf boot.o kernel.o
-```
-(creates `kernel.elf`) -- created by the rules of `linker.ld`
-`.elf` files are 32-bit Intel x86 ELF executable 
 
+<a id="build-and-link-the-kernel"></a>
+##### BUILD AND LINK THE KERNEL
+```sh
+make kernel.elf
+```
+This builds the kernel entry point, shell, keyboard driver, and terminal, then
+links them into `kernel.elf`.
+
+<a id="set-up-the-iso-directory-and-copy-the-elf"></a>
 ##### SETUP THE DIR FOR ISO AND COPY THE CREATED ELF
 
 ```sh
 mkdir -p iso/boot && cp kernel.elf iso/boot/kernel.elf
 ```
 
+<a id="create-the-bootable-iso"></a>
 ##### FINALIZE AND CREATE BOOTABLE ISO
 
 ```sh
-grub-mkrescue -o arjun.iso iso
+grub-mkrescue -o fuljar.iso iso
 ```
 
------------------==(creates arjun.iso)==-----------------
+-----------------(creates fuljar.iso)-----------------
 
+<a id="test-the-iso"></a>
 ##### TEST ISO WITHOUT USING VM
 ```sh
-qemu-system-i386 -m 16M -smp 1 -vga std -cdrom arjun.iso
+qemu-system-i386 -m 16M -smp 1 -vga std -cdrom fuljar.iso
 ```
 OR
 ```sh
-qemu-system-i386 -m 16M -smp 1 -cdrom ArjunOS.iso -display curses
+qemu-system-i386 -m 16M -smp 1 -cdrom fuljar.iso -display curses
 ```
 
-## ---BUILD TOOLS---
 
+<a id="use-the-makefile"></a>
 ##### I have made a `make` tool to autocreate the iso
 > Make sure that you have the `Makefile` in the cd to use make
 
-`make` to automate all the above and create the ==iso==
-`make iso` to just compile kernel and make iso
-`make run` run os on terminal without vm 
+`make` to automate all the above and create the iso
+`make iso` to make iso from compiled kernel
+`make run` to run the compiled kernel on terminal using qemu-system-i386
 `make clean` delete previous make
 
 > The `.s` and `.c` files are human-written source code. The `.o`, `.elf`, and `.iso` files are build products made from that source.
+
+# ---------------------------------------------------------
 
 # SUMMARY
 
@@ -336,17 +372,21 @@ qemu-system-i386 -m 16M -smp 1 -cdrom ArjunOS.iso -display curses
 6. **The processor begins at `_start`.** The linker marks `_start` as the
    kernel's entry point. The assembly code sets up a stack, then calls the C
    function `kernel_main`.
-7. **The kernel clears the screen and prints its heading.** It then repeatedly
-   waits for a key and prints the resulting character.
+7. **The kernel starts the shell.** The keyboard driver reads key presses, the
+   terminal displays text, and the shell dispatches recognized commands.
 
 ##### Files written for this project
 
 | File | In simple terms |
 | --- | --- |
 | `boot/boot.s` | A small piece of x86 assembly. It contains the Multiboot header GRUB looks for, reserves a 16 KB stack, sets the stack pointer, and calls `kernel_main`. Assembly is used here because the processor needs a few very low-level instructions before C code can run. |
-| `kernel/kernel.c` | The current kernel. It writes characters directly to the VGA text screen, reads keyboard input, and converts common keyboard scan codes into characters. |
+| `kernel/kernel.c` | The C entry point. It starts the shell. |
 | `kernel/linker.ld` | Instructions for the linker, the program that combines compiled files. It places the kernel in memory starting at 1 MB, keeps the Multiboot header, and marks `_start` as the entry point. |
-| `iso/boot/grub/grub.cfg` | GRUB's menu and loading instructions. It selects the ArjunOS entry, loads `/boot/kernel.elf` as a Multiboot kernel, and starts it. |
+| `drivers/io.h` | Inline x86 port input/output helpers used by low-level device code. |
+| `drivers/keyboard.c`, `drivers/keyboard.h` | Read keyboard scan codes and provide characters to the shell. |
+| `terminal/terminal.c`, `terminal/terminal.h` | Display text using VGA memory and provide terminal output functions. |
+| `terminal/besh.c`, `terminal/besh.h` | BESH command line and built-ins: `clr`, `exit`, and `reboot`. |
+| `iso/boot/grub/grub.cfg` | GRUB's menu and loading instructions. It selects the FULJAR entry, loads `/boot/kernel.elf` as a Multiboot kernel, and starts it. |
 | `Makefile` | A list of build steps and shortcuts. `make` follows these steps to compile the code, create the ISO, or launch QEMU. |
 | `README.md` | This guide. |
 
@@ -375,9 +415,10 @@ qemu-system-i386 -m 16M -smp 1 -cdrom ArjunOS.iso -display curses
 
 ##### What the terminal can and cannot do today
 
-The screen says “Interactive Terminal,” but this is not yet a command shell.
-The kernel reads a character and immediately displays it. It does not collect
-a line, recognize words such as `help`, or run commands.
+The terminal runs BESH (Bourne Essential Shell), which collects a line and
+recognizes `clr` to clear the screen, `exit` to request machine shutdown, and
+`reboot` to restart the machine. These are built-in kernel commands, not
+separate user-space programs; other input is reported as an unknown command.
 
 The current project also does not yet include a filesystem, user programs,
 processes, networking, or a full memory manager. Those are common operating
@@ -389,34 +430,28 @@ keyboard-and-screen loop is the main interaction.
 These are common parts of operating systems. They do not all have to be
 written at once, and there is no single required folder layout.
 
-| Part | Simple explanation | ArjunOS today |
+| Part | Simple explanation | FULJAR today |
 | --- | --- | --- |
 | Boot code and bootloader | Find the kernel, load it into memory, and start it. | GRUB does most of this; `boot/boot.s` provides the kernel's first instructions. |
 | Kernel | The trusted central code that controls the computer. | A small kernel that starts a screen and reads keys. |
-| Device drivers | Let the kernel communicate with devices such as keyboards, disks, and displays. | Basic keyboard and VGA code lives in `kernel/kernel.c`; there are no separate driver files yet. |
+| Device drivers | Let the kernel communicate with devices such as keyboards, disks, and displays. | Keyboard scan-code handling is in `drivers/keyboard.c`; terminal output is in `terminal/terminal.c`. |
 | Memory manager | Keeps track of which parts of RAM are in use and who may use them. | Not implemented yet; the kernel uses fixed hardware addresses and a simple stack. |
 | Interrupt handling | Lets hardware signal the processor when something needs attention. | Not implemented for the keyboard; the kernel polls the keyboard instead. |
 | Process scheduler | Shares the processor between multiple running programs. | Not implemented; there is one kernel loop. |
 | Filesystem | Organizes files on a disk and lets programs read or write them. | Not implemented; the ISO only carries the boot files. |
 | System calls | A safe, defined way for ordinary programs to ask the kernel for services. | Not implemented; there are no separate user programs. |
-| Shell or graphical interface | Lets a person ask the computer to do things. | The screen echoes keys, but there is no command parser or desktop yet. |
+| Shell or graphical interface | Lets a person ask the computer to do things. | BESH is an in-kernel shell with `clr`, `exit`, and `reboot`; there is no desktop. |
 | Networking and services | Allow communication with other computers and provide background features. | Not implemented. |
 
-Folder names are just a way to organize source code; creating a folder does
-not add that operating-system feature by itself. For example, `drivers/` can
-hold driver source files when they are split out, and `terminal/` can hold
-keyboard, screen, and command-interpreter files later. In this project, those
-features are still in `kernel/kernel.c`.
+The folders separate responsibilities: `drivers/` contains keyboard and
+hardware I/O code, `terminal/` contains display and shell code, and `kernel/`
+contains the entry point and linker script. Splitting files makes the code
+easier to navigate without changing what the kernel can do.
 
 ##### Where to add things next
 
-To add commands, the kernel will first need a line buffer: collect characters
-until Enter, then compare the completed line with command names and call the
-matching C function. For example, `help` could print a list and `clear` could
-call the existing `clear_screen()` function. The current kernel does not do
-this yet.
+New built-in commands can be added to `terminal/besh.c`: implement a handler
+and add its name and handler to the `commands` table.
 
-As the project grows, keyboard input, screen output, and commands can be moved
-from `kernel/kernel.c` into separate source files. For now, keeping them
-together makes it easier to see the complete path from a key press to a
-character on the screen.
+The Makefile builds each module separately and links the resulting object
+files into the kernel.
