@@ -1,6 +1,6 @@
 #include "terminal/besh.h"
 
-void kernel_main(void)
+void kernelMain(void)
 {
-    besh_run();
+    beshRun();
 }

@@ -13,18 +13,18 @@
 
 .section .bss
 .align 16
-stack_bottom:
+stackBottom:
 .skip 16384
-stack_top:
+stackTop:
 
 .section .text
-.global _start
-.type _start, @function
+.global bootStart
+.type bootStart, @function
 
-_start:
-    mov $stack_top, %esp
+bootStart:
+    mov $stackTop, %esp
 
-    call kernel_main
+    call kernelMain
 
 halt:
     cli

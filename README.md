@@ -68,11 +68,13 @@ sudo apt install build-essential gcc-multilib grub-pc-bin grub-common xorriso mt
 
 ```sh
 mkdir -p FULJAR/boot FULJAR/kernel FULJAR/drivers \
-  FULJAR/terminal FULJAR/iso/boot/grub
+  FULJAR/terminal/commands FULJAR/iso/boot/grub
 cd FULJAR
 touch boot/boot.s kernel/kernel.c kernel/linker.ld \
   drivers/io.h drivers/keyboard.c drivers/keyboard.h \
   terminal/besh.c terminal/besh.h terminal/terminal.c terminal/terminal.h \
+  terminal/commands/commands.h terminal/commands/clr.c \
+  terminal/commands/exit.c terminal/commands/reboot.c \
   iso/boot/grub/grub.cfg Makefile
 ```
 #### TREE
@@ -91,6 +93,11 @@ FULJAR/
 ├── terminal/
 │   ├── besh.c                 # BESH shell and built-in commands
 │   ├── besh.h
+│   ├── commands/
+│   │   ├── commands.h        # built-in command declarations
+│   │   ├── clr.c             # clear-screen command
+│   │   ├── exit.c            # shutdown command
+│   │   └── reboot.c          # restart command
 │   ├── terminal.c             # VGA text output
 │   └── terminal.h
 ├── iso/
@@ -156,18 +163,18 @@ When GRUB reads this header, it uses `FLAGS` to know that the kernel requires bo
 .section .bss
 .align 16
 
-stack_bottom:
+stackBottom:
 .skip 16384
-stack_top:
+stackTop:
 ```
 creates a 16KB memory area that your kernel will use as its stack
 
 [`.bss` is how we create uninitialised static vars in asm]
 [`.align` is to align next memory address to a 16-byte boundary]
 
-`stack_bottom:` marks the starting address of reserved stack memory
+`stackBottom:` marks the starting address of reserved stack memory
 -- where `.skip 16384` reserves 16_384 bytes of memory.
-`stack_top:` marks the address immediately after the 16KB reserved region.
+`stackTop:` marks the address immediately after the 16KB reserved region.
 
 > Dont get confused; the x86 stack grows downwards, from higher memory to lower memory addresses.
 
@@ -175,24 +182,24 @@ creates a 16KB memory area that your kernel will use as its stack
 
 ```asm
 .section .text
-.global _start
-.type _start, @function
+.global bootStart
+.type bootStart, @function
 ```
 `.text` section stores executable machine instructions
-`_start` is used in the linker file `linker.ld` so it is required that it becomes global function
+`bootStart` is used in the linker file `linker.ld`, so it must be global.
 
 
 ##### INIT STACK THAT WE CREATED AND CALL MAIN
 
 ```asm 
-_start:
-    mov $stack_top, %esp
-    call kernel_main
+bootStart:
+    mov $stackTop, %esp
+    call kernelMain
 ```
 Sets up stack that we created.
 where, `esp` is the current stack pointer; this is common for all x86 systems.
 
-Transfers execution to C function kernel_main (our main function).
+Transfers execution to the C function `kernelMain`.
 
 ##### INFINITE LOOP USING HALT
 
@@ -202,7 +209,8 @@ halt:
     hlt
     jmp halt
 ```
-Once kernel_main() is over, execution returns to assembly code immediately after call kernel_main.
+Once `kernelMain()` returns, execution continues at the assembly code after
+the call.
 Without this, CPU shall execute unintended instructions...
 
 # CHAPTER 3 [following chapter is an AI generated summary]
@@ -211,8 +219,8 @@ Without this, CPU shall execute unintended instructions...
 
 ##### How the kernel source is organized
 
-- `kernel/kernel.c` provides `kernel_main()`, the entry point called by
-  `_start`. It starts the shell.
+- `kernel/kernel.c` provides `kernelMain()`, the entry point called by
+  `bootStart`. It starts BESH.
 - `drivers/keyboard.c` polls the keyboard controller and translates supported
   scan codes into characters. Its public function is declared in
   `drivers/keyboard.h`.
@@ -220,9 +228,10 @@ Without this, CPU shall execute unintended instructions...
   device code.
 - `terminal/terminal.c` writes text to VGA memory, handles cursor movement and
   scrolling, and exposes its output functions through `terminal/terminal.h`.
-- `terminal/besh.c` implements BESH (Bourne Essential Shell), its command
-  table, and the built-in `clr`, `exit`, and `reboot` commands.
-  `terminal/besh.h` declares its entry point.
+- `terminal/besh.c` implements BESH (Bourne Essential Shell) and its command
+  table. Each built-in command is implemented separately under
+  `terminal/commands/`.
+- `terminal/commands/commands.h` declares the command handlers used by BESH.
 
 
 ##### How the kernel displays text
@@ -233,14 +242,14 @@ Each screen cell stores both a character and its color.
 
 In `terminal/terminal.c`:
 
-- `VGA_WIDTH` and `VGA_HEIGHT` describe an 80-column by 25-row text screen.
-- `WHITE_ON_BLACK` selects the character color.
-- `cursor_row` and `cursor_col` remember where the next character should go.
-- `terminal_clear_screen()` fills the screen with spaces and resets the cursor.
-- `terminal_putc()` displays one character. It also handles newline,
+- `vgaW` and `vgaH` describe an 80-column by 25-row text screen.
+- `txtCol` selects the character color.
+- `curX` and `curY` remember the cursor position.
+- `termClear()` fills the screen with spaces and resets the cursor.
+- `termPut()` displays one character. It also handles newline,
   backspace, tab, and scrolling.
-- `terminal_print()` repeatedly calls `terminal_putc()` to display a string.
-- `scroll_screen()` moves existing rows up when the cursor reaches the bottom.
+- `termPrint()` repeatedly calls `termPut()` to display a string.
+- `scrollUp()` moves existing rows up when the cursor reaches the bottom.
 
 This is a simple text display, not a window system or graphics desktop.
 
@@ -253,7 +262,7 @@ input/output ports:
 - Port `0x64` reports whether a scan code is ready.
 - Port `0x60` supplies the scan code.
 
-`keyboard_getchar()` in `drivers/keyboard.c` repeatedly checks the status port
+`keyGetChar()` in `drivers/keyboard.c` repeatedly checks the status port
 until a key is ready. This repeated checking is called **polling**. The
 function ignores key-release codes and unsupported extended-key prefixes,
 then uses its normal and shifted lookup tables to turn a supported key into a
@@ -268,7 +277,7 @@ handled.
 
 ##### `kernel/linker.ld`: arrange code in memory
 
-- `ENTRY(_start)` tells the linker which function should be the first one run.
+- `ENTRY(bootStart)` tells the linker which function should be the first one run.
 - `SECTIONS` begins the rules for placing pieces of the compiled files.
 - `. = 1M` starts the kernel's memory layout at 1 megabyte. This is a
   conventional location for this kind of small Multiboot kernel.
@@ -307,8 +316,8 @@ gcc -m32 -ffreestanding -c boot/boot.s -o boot.o
 ```sh
 make kernel.elf
 ```
-This builds the kernel entry point, shell, keyboard driver, and terminal, then
-links them into `kernel.elf`.
+This builds the kernel entry point, BESH, each command, the keyboard driver,
+and the terminal, then links them into `kernel.elf`.
 
 <a id="set-up-the-iso-directory-and-copy-the-elf"></a>
 ##### SETUP THE DIR FOR ISO AND COPY THE CREATED ELF
@@ -366,9 +375,9 @@ qemu-system-i386 -m 16M -smp 1 -cdrom fuljar.iso -display curses
 5. **GRUB starts the kernel.** A kernel is the central part of an operating
    system that runs directly on the computer. GRUB uses the Multiboot header
    in the kernel file to recognize and load it.
-6. **The processor begins at `_start`.** The linker marks `_start` as the
+6. **The processor begins at `bootStart`.** The linker marks `bootStart` as the
    kernel's entry point. The assembly code sets up a stack, then calls the C
-   function `kernel_main`.
+   function `kernelMain`.
 7. **The kernel starts the shell.** The keyboard driver reads key presses, the
    terminal displays text, and the shell dispatches recognized commands.
 
@@ -376,13 +385,17 @@ qemu-system-i386 -m 16M -smp 1 -cdrom fuljar.iso -display curses
 
 | File | In simple terms |
 | --- | --- |
-| `boot/boot.s` | A small piece of x86 assembly. It contains the Multiboot header GRUB looks for, reserves a 16 KB stack, sets the stack pointer, and calls `kernel_main`. Assembly is used here because the processor needs a few very low-level instructions before C code can run. |
+| `boot/boot.s` | A small piece of x86 assembly. It contains the Multiboot header GRUB looks for, reserves a 16 KB stack, sets the stack pointer, and calls `kernelMain`. Assembly is used here because the processor needs a few very low-level instructions before C code can run. |
 | `kernel/kernel.c` | The C entry point. It starts the shell. |
-| `kernel/linker.ld` | Instructions for the linker, the program that combines compiled files. It places the kernel in memory starting at 1 MB, keeps the Multiboot header, and marks `_start` as the entry point. |
+| `kernel/linker.ld` | Instructions for the linker, the program that combines compiled files. It places the kernel in memory starting at 1 MB, keeps the Multiboot header, and marks `bootStart` as the entry point. |
 | `drivers/io.h` | Inline x86 port input/output helpers used by low-level device code. |
 | `drivers/keyboard.c`, `drivers/keyboard.h` | Read keyboard scan codes and provide characters to the shell. |
 | `terminal/terminal.c`, `terminal/terminal.h` | Display text using VGA memory and provide terminal output functions. |
-| `terminal/besh.c`, `terminal/besh.h` | BESH command line and built-ins: `clr`, `exit`, and `reboot`. |
+| `terminal/besh.c`, `terminal/besh.h` | BESH command line and command dispatch table. |
+| `terminal/commands/clr.c` | The `clr` built-in command. |
+| `terminal/commands/exit.c` | The `exit` built-in command. |
+| `terminal/commands/reboot.c` | The `reboot` built-in command. |
+| `terminal/commands/commands.h` | Declarations for command handlers registered in BESH. |
 | `iso/boot/grub/grub.cfg` | GRUB's menu and loading instructions. It selects the FULJAR entry, loads `/boot/kernel.elf` as a Multiboot kernel, and starts it. |
 | `Makefile` | A list of build steps and shortcuts. `make` follows these steps to compile the code, create the ISO, or launch QEMU. |
 | `README.md` | This guide. |
@@ -413,9 +426,10 @@ qemu-system-i386 -m 16M -smp 1 -cdrom fuljar.iso -display curses
 ##### What the terminal can and cannot do today
 
 The terminal runs BESH (Bourne Essential Shell), which collects a line and
-recognizes `clr` to clear the screen, `exit` to request machine shutdown, and
-`reboot` to restart the machine. These are built-in kernel commands, not
-separate user-space programs; other input is reported as an unknown command.
+recognizes `clr` to clear the screen, `exit` to request shutdown through
+QEMU/Bochs/VirtualBox poweroff ports, and `reboot` to restart the machine.
+These are built-in kernel commands, not separate user-space programs; other
+input is reported as an unknown command.
 
 The current project also does not yet include a filesystem, user programs,
 processes, networking, or a full memory manager. Those are common operating
@@ -447,8 +461,9 @@ easier to navigate without changing what the kernel can do.
 
 ##### Where to add things next
 
-New built-in commands can be added to `terminal/besh.c`: implement a handler
-and add its name and handler to the `commands` table.
+Each built-in command has its own source file under `terminal/commands/`.
+To add one, implement its handler, declare it in `commands.h`, then register
+its name and handler in the BESH command table in `terminal/besh.c`.
 
 The Makefile builds each module separately and links the resulting object
 files into the kernel.

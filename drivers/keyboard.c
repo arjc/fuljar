@@ -1,10 +1,10 @@
 #include "drivers/io.h"
 #include "drivers/keyboard.h"
 
-static int shift_pressed = 0;
-static int caps_lock = 0;
+static int shiftDown = 0;
+static int capsLock = 0;
 
-static const char normal_keys[128] = {
+static const char plainMap[128] = {
     [0x02]='1', [0x03]='2', [0x04]='3',
     [0x05]='4', [0x06]='5', [0x07]='6',
     [0x08]='7', [0x09]='8', [0x0A]='9',
@@ -28,7 +28,7 @@ static const char normal_keys[128] = {
     [0x35]='/', [0x39]=' '
 };
 
-static const char shifted_keys[128] = {
+static const char shiftMap[128] = {
     [0x02]='!', [0x03]='@', [0x04]='#',
     [0x05]='$', [0x06]='%', [0x07]='^',
     [0x08]='&', [0x09]='*', [0x0A]='(',
@@ -51,52 +51,52 @@ static const char shifted_keys[128] = {
     [0x35]='?', [0x39]=' '
 };
 
-char keyboard_getchar(void)
+char keyGetChar(void)
 {
     while (1)
     {
         if (!(inb(0x64) & 1))
             continue;
 
-        uint8_t scancode = inb(0x60);
+        u8 scanCode = inb(0x60);
 
-        if (scancode == 0xE0 || scancode == 0xE1)
+        if (scanCode == 0xE0 || scanCode == 0xE1)
             continue;
 
-        if (scancode == 0x2A || scancode == 0x36)
+        if (scanCode == 0x2A || scanCode == 0x36)
         {
-            shift_pressed = 1;
+            shiftDown = 1;
             continue;
         }
 
-        if (scancode == 0xAA || scancode == 0xB6)
+        if (scanCode == 0xAA || scanCode == 0xB6)
         {
-            shift_pressed = 0;
+            shiftDown = 0;
             continue;
         }
 
-        if (scancode == 0x3A)
+        if (scanCode == 0x3A)
         {
-            caps_lock = !caps_lock;
+            capsLock = !capsLock;
             continue;
         }
 
-        if (scancode & 0x80)
+        if (scanCode & 0x80)
             continue;
 
-        if (scancode >= 128)
+        if (scanCode >= 128)
             continue;
 
-        char c = normal_keys[scancode];
+        char c = plainMap[scanCode];
 
         if (c >= 'a' && c <= 'z')
         {
-            if (shift_pressed ^ caps_lock)
+            if (shiftDown ^ capsLock)
                 c = c - 'a' + 'A';
         }
-        else if (shift_pressed && shifted_keys[scancode])
+        else if (shiftDown && shiftMap[scanCode])
         {
-            c = shifted_keys[scancode];
+            c = shiftMap[scanCode];
         }
 
         if (c)

@@ -1,77 +1,70 @@
 #include "terminal/terminal.h"
 
-typedef unsigned short uint16_t;
+typedef unsigned short u16;
 
-#define VGA_MEMORY ((volatile uint16_t*)0xB8000)
-#define VGA_WIDTH 80
-#define VGA_HEIGHT 25
-#define WHITE_ON_BLACK 0x0F
+#define vgaMem ((volatile u16*)0xB8000)
+#define vgaW 80
+#define vgaH 25
+#define txtCol 0x02
 
-static int cursor_row = 0;
-static int cursor_col = 0;
+// current cur position
+static int curX = 0;
+static int curY = 0;
 
-static void scroll_screen(void)
-{
-    for (int i = 0; i < VGA_WIDTH * (VGA_HEIGHT - 1); i++)
-        VGA_MEMORY[i] = VGA_MEMORY[i + VGA_WIDTH];
-
-    for (int i = VGA_WIDTH * (VGA_HEIGHT - 1);
-         i < VGA_WIDTH * VGA_HEIGHT; i++)
-        VGA_MEMORY[i] = (WHITE_ON_BLACK << 8) | ' ';
-
-    cursor_row = VGA_HEIGHT - 1;
+static void scrollUp(void) {
+    for (int i = 0; i < vgaW * (vgaH - 1); i++) vgaMem[i] = vgaMem[i + vgaW];
+    for (int i = vgaW * (vgaH - 1); i < vgaW * vgaH; i++) vgaMem[i] = (txtCol << 8) | ' ';
+    curX = vgaH - 1;
 }
 
-void terminal_clear_screen(void)
-{
-    for (int i = 0; i < VGA_WIDTH * VGA_HEIGHT; i++)
-        VGA_MEMORY[i] = (WHITE_ON_BLACK << 8) | ' ';
+void termClear(void) {
+    for (int i = 0; i < vgaW * vgaH; i++) vgaMem[i] = (txtCol << 8) | ' ';
 
-    cursor_row = 0;
-    cursor_col = 0;
+    curX = 0;
+    curY = 0;
 }
 
-void terminal_putc(char c)
+void termPut(char c)
 {
     if (c == '\n')
     {
-        cursor_col = 0;
-        cursor_row++;
+        curY = 0;
+        curX++;
     }
     else if (c == '\b')
     {
-        if (cursor_col > 0)
+        if (curY > 0)
         {
-            cursor_col--;
-            VGA_MEMORY[cursor_row * VGA_WIDTH + cursor_col] =
-                (WHITE_ON_BLACK << 8) | ' ';
+            curY--;
+            vgaMem[curX * vgaW + curY] =
+                (txtCol << 8) | ' ';
         }
     }
     else if (c == '\t')
     {
         for (int i = 0; i < 4; i++)
-            terminal_putc(' ');
+            termPut(' ');
     }
     else
     {
-        VGA_MEMORY[cursor_row * VGA_WIDTH + cursor_col] =
-            (WHITE_ON_BLACK << 8) | c;
+        vgaMem[curX * vgaW + curY] =
+            (txtCol << 8) | c;
 
-        cursor_col++;
+        curY++;
     }
 
-    if (cursor_col >= VGA_WIDTH)
+    if (curY >= vgaW)
     {
-        cursor_col = 0;
-        cursor_row++;
+        curY = 0;
+        curX++;
     }
 
-    if (cursor_row >= VGA_HEIGHT)
-        scroll_screen();
+    if (curX >= vgaH)
+        scrollUp();
 }
 
-void terminal_print(const char *str)
+void termPrint(const char *str)
 {
     while (*str)
-        terminal_putc(*str++);
+        termPut(*str++);
 }

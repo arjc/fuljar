@@ -1,6 +1,6 @@
-#ifndef FULJAR_BESH_H
-#define FULJAR_BESH_H
+#ifndef fuljarBeshH
+#define fuljarBeshH
 
-void besh_run(void);
+void beshRun(void);
 
 #endif

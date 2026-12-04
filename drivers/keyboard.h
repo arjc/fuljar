@@ -1,6 +1,6 @@
-#ifndef FULJAR_KEYBOARD_H
-#define FULJAR_KEYBOARD_H
+#ifndef fuljarKeyboardH
+#define fuljarKeyboardH
 
-char keyboard_getchar(void);
+char keyGetChar(void);
 
 #endif

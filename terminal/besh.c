@@ -1,135 +1,87 @@
-#include "drivers/io.h"
 #include "drivers/keyboard.h"
 #include "terminal/besh.h"
+#include "terminal/commands/commands.h"
 #include "terminal/terminal.h"
 
-#define COMMAND_MAX_LENGTH 78
-#define COMMAND_BUFFER_SIZE (COMMAND_MAX_LENGTH + 1)
+#define cmdMaxLen 78
+#define cmdBufSize (cmdMaxLen + 1)
 
-static int string_equals(const char *left, const char *right)
+static int strEq(const char *left, const char *right)
 {
-    while (*left && *right && *left == *right)
-    {
-        left++;
-        right++;
-    }
-
+    while (*left && *right && *left == *right) { left++; right++; }
     return *left == *right;
 }
 
-static void shutdown_system(void)
-{
-    __asm__ volatile ("cli");
-
-    outw(0x604, 0x2000);
-    outw(0xB004, 0x2000);
-
-    while (1)
-        __asm__ volatile ("hlt");
-}
-
-static void reboot(void)
-{
-    __asm__ volatile ("cli");
-
-    while (inb(0x64) & 0x02)
-        ;
-
-    outb(0x64, 0xFE);
-
-    while (1)
-        __asm__ volatile ("hlt");
-}
-
-typedef void (*command_handler_t)(void);
+typedef void (*cmdFn)(void);
 
 typedef struct
 {
     const char *name;
-    command_handler_t handler;
-} shell_command_t;
+    cmdFn handler;
+} shellCmd;
 
-static void clear_command(void)
-{
-    terminal_clear_screen();
-}
-
-static void exit_command(void)
-{
-    terminal_print("Shutting down FULJAR.\n");
-    shutdown_system();
-}
-
-static void reboot_command(void)
-{
-    terminal_print("Rebooting FULJAR.\n");
-    reboot();
-}
-
-static const shell_command_t commands[] = {
-    {"clr", clear_command},
-    {"exit", exit_command},
-    {"reboot", reboot_command}
+// SHELL COMMANDS =======================================================
+static const shellCmd commands[] = {
+    {"clr", cmdClr},
+    {"exit", cmdExit},
+    {"reboot", cmdReboot}
 };
 
-static int run_command(const char *input)
+static int runCmd(const char *input)
 {
-    for (unsigned int i = 0; i < sizeof(commands) / sizeof(commands[0]); i++)
-    {
-        if (string_equals(input, commands[i].name))
+    for (unsigned int i = 0; i < sizeof(commands) / sizeof(commands[0]); i++) if (strEq(input, commands[i].name))
         {
             commands[i].handler();
             return 1;
         }
-    }
-
     return 0;
 }
 
-void besh_run(void)
+// BESH MAIN ==========================================================
+
+void beshRun(void)
 {
-    char command[COMMAND_BUFFER_SIZE];
-    int command_length = 0;
+    char cmd[cmdBufSize]; int cmdLen = 0;
 
-    terminal_clear_screen();
-
-    terminal_print("FULJAR v0.2");
-    terminal_print("\nBESH - Bourne Essential Shell");
-    terminal_print("\nKeyboard driver: ONLINE");
-    terminal_print("\n\nBESH> ");
+    termClear();
+    termPrint("FULJAR alpha0.2 First use lightweight jobs kernel");
+    termPrint("\nVisit https://www.github.com/arjc/fuljar for for information");
+    termPrint("\nAn Open Source Operating System By Arjun M Liji.");
+    termPrint("\nBESH 1.0.1 Bourne Essential Shell -  a tribute to Jibesh");
+    termPrint("\n\nBESH> ");
 
     while (1)
     {
-        char c = keyboard_getchar();
+        char c = keyGetChar();
 
         if (c == '\n')
         {
-            terminal_putc('\n');
-            command[command_length] = '\0';
+            termPut('\n');
+            cmd[cmdLen] = '\0';
 
-            if (command_length > 0 && !run_command(command))
+            if (cmdLen > 0 && !runCmd(cmd))
             {
-                terminal_print("Unknown command: ");
-                terminal_print(command);
-                terminal_putc('\n');
+                termPrint("Unknown command: ");
+                termPrint(cmd);
+                termPut('\n');
             }
 
-            command_length = 0;
-            terminal_print("BESH> ");
+            cmdLen = 0;
+            termPrint("BESH> ");
         }
         else if (c == '\b')
         {
-            if (command_length > 0)
+            if (cmdLen > 0)
             {
-                command_length--;
-                terminal_putc('\b');
+                cmdLen--;
+                termPut('\b');
             }
         }
         else if (c >= ' ' && c <= '~' &&
-                 command_length < COMMAND_MAX_LENGTH)
+                 cmdLen < cmdMaxLen)
         {
-            command[command_length++] = c;
-            terminal_putc(c);
+            cmd[cmdLen++] = c;
+            termPut(c);
         }
     }
 }

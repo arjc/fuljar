@@ -1,12 +1,12 @@
-#ifndef FULJAR_IO_H
-#define FULJAR_IO_H
+#ifndef fuljarIoH
+#define fuljarIoH
 
-typedef unsigned short uint16_t;
-typedef unsigned char uint8_t;
+typedef unsigned short u16;
+typedef unsigned char u8;
 
-static inline uint8_t inb(uint16_t port)
+static inline u8 inb(u16 port)
 {
-    uint8_t result;
+    u8 result;
 
     __asm__ volatile (
         "inb %1, %0"
@@ -17,7 +17,7 @@ static inline uint8_t inb(uint16_t port)
     return result;
 }
 
-static inline void outb(uint16_t port, uint8_t value)
+static inline void outb(u16 port, u8 value)
 {
     __asm__ volatile (
         "outb %0, %1"
@@ -26,7 +26,7 @@ static inline void outb(uint16_t port, uint8_t value)
     );
 }
 
-static inline void outw(uint16_t port, uint16_t value)
+static inline void outw(u16 port, u16 value)
 {
     __asm__ volatile (
         "outw %0, %1"
