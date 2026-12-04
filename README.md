@@ -10,6 +10,11 @@ Current features:
 - BESH termnal with `clr`, `exit`, and `reboot` built-in commands
 [not a full desktop operating system (yet)]
 
+<br /><br /><br /><br /><br /><br /><br /><br /><br /><br />
+
+## License
+
+FULJAR is available under the MIT License. See [LICENSE](./LICENSE).
 
 
 # OFFICIAL DOUMENTATION ON HOW I DID IT
@@ -75,7 +80,7 @@ touch boot/boot.s kernel/kernel.c kernel/linker.ld \
   terminal/besh.c terminal/besh.h terminal/terminal.c terminal/terminal.h \
   terminal/commands/commands.h terminal/commands/clr.c \
   terminal/commands/exit.c terminal/commands/reboot.c \
-  iso/boot/grub/grub.cfg Makefile
+  iso/boot/grub/grub.cfg Makefile LICENSE
 ```
 #### TREE
 
@@ -105,6 +110,7 @@ FULJAR/
 │       └── grub/
 │           └── grub.cfg       # Bootloader COnfig
 ├── Makefile                   # build instructions
+├── LICENSE                    # MIT License
 └── README.md                  # this guide
 ```
 
