@@ -10,9 +10,6 @@ Current features:
 - write text to the screen
 - BESH termnal with `clr`, `exit`, and `reboot` built-in commands
 [not a full desktop operating system (yet)]
-
-## License
-
 FULJAR is available under the MIT License. See [LICENSE](./LICENSE).
 
 
