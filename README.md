@@ -1,9 +1,9 @@
-=======================================================================================================================================
+========================================================================================================
 
 FULJAR KERNEL <br />
 \===========
 
-The FULJAR "First Use lightweight jobs kernel by Arjun M Liji" kernel is a 32-bit x86 kernel and 
+The FULJAR "**F**irst **U**se **L**ightweight **J**obs by **AR**jun" kernel is a 32-bit x86 kernel and 
 it is the core of any FULJAR operating system. It (doesn't) manage hardware, system resources, 
 and provides the fundamental services for all other software.
 
@@ -17,7 +17,7 @@ Current features:
 
 FULJAR is available under the MIT License. See [LICENSE](./LICENSE).
 
-=======================================================================================================================================
+========================================================================================================
 
 # DOUMENTATION ON HOW TO BUILD ONE ON YOUR OWN...
 
