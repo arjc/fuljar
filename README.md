@@ -1,22 +1,27 @@
+=======================================================================================================================================
+
 FULJAR KERNEL <br />
 \===========
 
-The FULJAR "First Use lightweight jobs kernel by Arjun M Liji" kernel is a 32-bit x86 kernel and it is the core of any FULJAR operating system. It (doesn't) manage hardware, system resources, and provides the fundamental services for all other software.
+The FULJAR "First Use lightweight jobs kernel by Arjun M Liji" kernel is a 32-bit x86 kernel and 
+it is the core of any FULJAR operating system. It (doesn't) manage hardware, system resources, 
+and provides the fundamental services for all other software.
 
 ![DEMO GIF](./.public/demo.gif)
 
 Current features: 
-- read keys from the keyboard
-- write text to the screen
-- BESH termnal with `clr`, `exit`, and `reboot` built-in commands
+-read keys from the keyboard
+-write text to the screen
+-BESH termnal with `clr`, `exit`, and `reboot` built-in commands
 [not a full desktop operating system (yet)]
 
 FULJAR is available under the MIT License. See [LICENSE](./LICENSE).
 
+=======================================================================================================================================
 
-# OFFICIAL DOUMENTATION ON HOW I DID IT
+# DOUMENTATION ON HOW TO BUILD ONE ON YOUR OWN...
 
-## PREFACE
+# PREFACE
 
 This documentation is suitable and could be easily understood by developers who know how to program and write code using C and have a basic idea about memory, CPU etc., and have not studied operating systems entirely but have an idea on basic operating system concepts; for instance know what a kernel is (just the basic idea is enough) or know how the system boots up. Only basics of x86 assembly is required get started, most of them are documented here.
 
@@ -53,22 +58,25 @@ I have essentially created a boilerplate / a way to create an operating system f
 **INSTALL TOOLS:**
 >apt pakcage manager available in ubuntu, mint, debian etc. If you are on windows use wsl
 
-```sh
+```
 sudo apt update
 sudo apt install build-essential gcc-multilib grub-pc-bin grub-common xorriso mtools qemu-system-x86
 ```
 
-#### `build-essential` for gcc, make and other tools 
-#### `gcc-multilib` for compiling 32bit code
-#### `grub-pc-bin grub-common` for GRUB bootloader 
->  you can create your own bootloader too; but imo its not worth the extra effort
-#### `xorriso mtools` for createing ISO
-#### `qemu-system-x86` for testing without VM (optional)
+`build-essential` for gcc, make and other tools 
+
+`gcc-multilib` for compiling 32bit code
+
+`grub-pc-bin grub-common` for GRUB bootloader (you can create your own bootloader too; but imo its not worth the extra effort)
+
+`xorriso mtools` for createing ISO
+
+`qemu-system-x86` for testing without VM (optional)
 
 ### ------------------[2]------------------
 **CREATE THE OS FILE SYSEM**
 
-```sh
+```
 mkdir -p FULJAR/boot FULJAR/kernel FULJAR/drivers \
   FULJAR/terminal/commands FULJAR/iso/boot/grub
 cd FULJAR
@@ -81,7 +89,7 @@ touch boot/boot.s kernel/kernel.c kernel/linker.ld \
 ```
 #### TREE
 
-```text
+```
 FULJAR/
 ├── boot/
 │   └── boot.s                 # first startup assembly
